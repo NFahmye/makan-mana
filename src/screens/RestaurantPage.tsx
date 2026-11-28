@@ -1,15 +1,12 @@
 import { Link, useParams } from 'react-router-dom'
 import { useCatalog } from '../hooks/useCatalog'
+import { formatDate } from '../lib/dates'
 import { closesAt, isOpenNow } from '../lib/hours'
 import { placeUrl } from '../lib/links'
 import { formatRm } from '../lib/price'
 import type { Halal, MenuItem } from '../lib/types'
 
 const HALAL: Record<Halal, string> = { yes: 'Halal', no: 'Not halal', unknown: 'Halal: not sure' }
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
-}
 
 function bySection(menu: MenuItem[]): [string, MenuItem[]][] {
   const groups = new Map<string, MenuItem[]>()
