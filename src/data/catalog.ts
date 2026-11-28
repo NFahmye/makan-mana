@@ -12,13 +12,20 @@ export async function fetchCatalog(): Promise<Restaurant[]> {
   return (data ?? []).map(rowToRestaurant)
 }
 
-/** Creates or updates a restaurant and replaces its menu. Returns the restaurant id. */
+function friendly(error: { code?: string; message: string }): Error {
+  if (error.code === '23505') return new Error('This place is already in the catalog. Find it in Nearby and edit it there.')
+  return new Error(error.message)
+}
+
+/**
+ * Creates or updates a restaurant and replaces its menu, in one transaction (save_restaurant in
+ * the migration), so a dropped connection can never leave a restaurant without its menu.
+ */
 export async function saveRestaurant(r: RestaurantFields & { menu: Restaurant['menu'] }): Promise<string> {
   const { menu, ...fields } = r
-  const { data, error } = await supabase.from('restaurants').upsert(restaurantToRow(fields)).select('id').single()
-  if (error) throw error
+  const { menu_checked_at: _ignored, ...row } = restaurantToRow(fields)
   const items = menu.map((m) => ({ section: m.section, name: m.name, price_rm: m.priceRm, tags: m.tags }))
-  const { error: menuError } = await supabase.rpc('replace_menu', { p_restaurant_id: data.id, p_items: items })
-  if (menuError) throw menuError
-  return data.id as string
+  const { data, error } = await supabase.rpc('save_restaurant', { p_restaurant: row, p_items: items })
+  if (error) throw friendly(error)
+  return data as string
 }

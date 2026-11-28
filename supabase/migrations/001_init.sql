@@ -73,3 +73,38 @@ language sql security invoker as $$
   from jsonb_array_elements(p_items) with ordinality as t(i, ord);
   update restaurants set menu_checked_at = now() where id = p_restaurant_id;
 $$;
+
+-- Create or update a restaurant and replace its menu in one transaction. Returns the restaurant id.
+create function save_restaurant(p_restaurant jsonb, p_items jsonb) returns uuid
+language plpgsql security invoker as $$
+declare
+  v_id uuid;
+  v_tags text[] := coalesce(array(select jsonb_array_elements_text(p_restaurant->'cuisine_tags')), '{}');
+  v_hours jsonb := nullif(p_restaurant->'opening_hours', 'null'::jsonb);
+begin
+  if p_restaurant ? 'id' then
+    v_id := (p_restaurant->>'id')::uuid;
+    update restaurants set
+      google_place_id = p_restaurant->>'google_place_id', name = p_restaurant->>'name',
+      lat = (p_restaurant->>'lat')::double precision, lng = (p_restaurant->>'lng')::double precision,
+      address = coalesce(p_restaurant->>'address', ''), area = coalesce(p_restaurant->>'area', 'Other'),
+      opening_hours = v_hours, google_rating = (p_restaurant->>'google_rating')::numeric,
+      summary = coalesce(p_restaurant->>'summary', ''), cuisine_tags = v_tags,
+      halal = coalesce(p_restaurant->>'halal', 'unknown')
+    where id = v_id;
+    if not found then raise exception 'Restaurant % not found', v_id; end if;
+  else
+    insert into restaurants (google_place_id, name, lat, lng, address, area, opening_hours, google_rating, summary, cuisine_tags, halal)
+    values (
+      p_restaurant->>'google_place_id', p_restaurant->>'name',
+      (p_restaurant->>'lat')::double precision, (p_restaurant->>'lng')::double precision,
+      coalesce(p_restaurant->>'address', ''), coalesce(p_restaurant->>'area', 'Other'),
+      v_hours, (p_restaurant->>'google_rating')::numeric,
+      coalesce(p_restaurant->>'summary', ''), v_tags, coalesce(p_restaurant->>'halal', 'unknown')
+    )
+    returning id into v_id;
+  end if;
+  perform replace_menu(v_id, p_items);
+  return v_id;
+end
+$$;
