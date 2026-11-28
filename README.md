@@ -49,6 +49,8 @@ Open the Vercel URL, then:
 
 Menus are not included. Add them in the app (Edit → *Paste menu text from a photo*). A place shows up as Today's pick once it has a priced main dish.
 
+**Chain menus.** After that, run `supabase/seed/chain_menus.sql` the same way. It gives every Marrybrown and KyoChon branch in your catalog the chain's menu with prices (from their own websites, listed in `data/chain-menus.csv` with the source and date). It only fills branches with no menu yet. To add another chain, add its rows to the CSV and run `node scripts/chain-menus-sql.mjs`.
+
 For more areas, add them to `AREAS` in `scripts/osm-starter.mjs` and run `node scripts/osm-starter.mjs`. Data © OpenStreetMap contributors (ODbL).
 
 ## Adding a restaurant
