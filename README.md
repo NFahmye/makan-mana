@@ -25,6 +25,8 @@ npm test                     # unit and screen tests
 4. Under **Authentication → Providers**, turn on **Google**. Supabase's guide shows how to create the Google OAuth client ID and secret.
 5. Under **Authentication → URL Configuration**, add `http://localhost:5173` and, later, your Vercel URL to **Redirect URLs**.
 
+6. **Keep strangers out.** Anyone who signs in can edit the shared catalog, and there is no undo. Once you and your friends have signed in once, go to **Authentication → Sign In / Providers** and turn off **Allow new users to sign up**. To add a friend later, turn it on for a minute while they sign in.
+
 ### 2. Google Maps key (only used when adding a restaurant)
 
 1. In Google Cloud Console, enable **Places API (New)**.

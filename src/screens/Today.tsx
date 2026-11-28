@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchEvents, logEvent } from '../data/events'
 import { getProfile } from '../data/profile'
 import { useCatalog } from '../hooks/useCatalog'
 import { useLocation } from '../hooks/useLocation'
 import { formatDistance } from '../lib/geo'
-import { closesAt } from '../lib/hours'
+import { closesAt, isOpenNow } from '../lib/hours'
 import { directionsUrl } from '../lib/links'
 import { emptyReason, rankPicks, type EmptyReason, type Suggestion } from '../lib/pick'
 import { formatRm } from '../lib/price'
 import type { PickEvent, Profile } from '../lib/types'
+
+const STALE_MS = 5 * 60_000
 
 function Empty({ reason, profile }: { reason: EmptyReason; profile: Profile }) {
   if (reason === 'no_restaurants') {
@@ -46,6 +48,7 @@ export default function Today() {
   const [reason, setReason] = useState<EmptyReason | null>(null)
   const [index, setIndex] = useState(0)
   const [going, setGoing] = useState(false)
+  const rankedAt = useRef(0)
 
   useEffect(() => {
     const fail = (e: unknown) => setDataError(e instanceof Error ? e.message : String(e))
@@ -62,11 +65,29 @@ export default function Today() {
     setReason(ranked.length ? null : emptyReason(restaurants, ctx))
     setIndex(0)
     setGoing(false)
+    rankedAt.current = Date.now()
   }, [here, profile, events, restaurants])
 
   useEffect(() => {
     if (picks === null && !loading) rank()
   }, [picks, loading, rank])
+
+  // The list is fixed while you use it, but not forever: re-rank when you come back to the app after
+  // a while, or when the pick on screen has closed, so it never shows a place that is shut.
+  const current = picks?.[index]
+  const refresh = useRef(() => {})
+  refresh.current = () => {
+    if (picks === null) return
+    const stale = Date.now() - rankedAt.current > STALE_MS
+    const shut = current !== undefined && isOpenNow(current.restaurant.openingHours, new Date()) === false
+    if (stale || shut) rank()
+  }
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState !== 'hidden') refresh.current() }
+    document.addEventListener('visibilitychange', onVisible)
+    const timer = setInterval(() => refresh.current(), 60_000)
+    return () => { document.removeEventListener('visibilitychange', onVisible); clearInterval(timer) }
+  }, [])
 
   const remember = (e: PickEvent) => setEvents((es) => [e, ...(es ?? [])])
 
@@ -106,7 +127,11 @@ export default function Today() {
           {s.restaurant.summary && <p style={{ margin: 0 }}>{s.restaurant.summary}</p>}
           <div className="row muted">
             <span>~{formatRm(s.typicalPriceRm)} per person</span>
-            <span className="open">{until ? `Open until ${until}` : 'Open 24 hours'}</span>
+            {isOpenNow(s.restaurant.openingHours, new Date()) === false ? (
+              <span className="closed">Closed now</span>
+            ) : (
+              <span className="open">{until ? `Open until ${until}` : 'Open 24 hours'}</span>
+            )}
             {s.restaurant.googleRating !== null && <span>★ {s.restaurant.googleRating.toFixed(1)}</span>}
           </div>
           <p className="muted" style={{ margin: 0 }}>{s.reasons.join(' · ')}</p>

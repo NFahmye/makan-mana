@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -121,5 +121,15 @@ describe('Today', () => {
     renderIt()
     expect(await screen.findByText('No restaurants yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Add restaurant' })).toHaveAttribute('href', '/add')
+  })
+
+  it('drops a pick that closed while the app was open, when you come back to it', async () => {
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, 28, 13, 55))) // 9:55 pm Malaysia time
+    renderIt()
+    expect(await screen.findByRole('heading', { name: 'Nasi Kandar Bangi' })).toBeInTheDocument()
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, 28, 14, 5))) // 10:05 pm, it has closed
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(await screen.findByRole('heading', { name: 'Cafe Diplomatik' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Nasi Kandar Bangi' })).toBeNull()
   })
 })
