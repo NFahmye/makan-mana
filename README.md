@@ -10,7 +10,7 @@ Needs Node 20+.
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the three values (see below)
+cp .env.example .env.local   # then fill in the two values (see below)
 npm run dev
 npm test                     # unit and screen tests
 ```
@@ -27,21 +27,15 @@ npm test                     # unit and screen tests
 
 6. **Keep strangers out.** Anyone who signs in can edit the shared catalog, and there is no undo. Once you and your friends have signed in once, go to **Authentication → Sign In / Providers** and turn off **Allow new users to sign up**. To add a friend later, turn it on for a minute while they sign in.
 
-### 2. Google Maps key (only used when adding a restaurant)
+### 2. No map key needed
 
-1. In Google Cloud Console, enable **Places API (New)**.
-2. Create an API key. Restrict it:
-   - **Application restriction:** websites. Add `http://localhost:5173/*` and `https://<your-app>.vercel.app/*`.
-   - **API restriction:** Places API (New) only.
-3. Put it in `.env.local` as `VITE_GOOGLE_MAPS_KEY`.
-
-Day-to-day use (Today, Nearby, Search) makes no Google calls. Distances are worked out on the phone.
+The app uses free OpenStreetMap for the map and for the optional place search, so there is no Google Maps key, no billing and no card. (Google sign-in in step 1.4 is separate and free: it needs an OAuth client, not billing.)
 
 ### 3. Deploy (Vercel)
 
 1. Push this repo to GitHub, then import it in Vercel (framework: Vite).
-2. Add the same three environment variables in Vercel.
-3. Add the Vercel URL to Supabase redirect URLs and to the Google key's allowed websites.
+2. Add the same two environment variables in Vercel.
+3. Add the Vercel URL to Supabase redirect URLs, and set it as the Site URL.
 
 ### 4. Install on your phone
 
@@ -51,12 +45,17 @@ Open the Vercel URL, then:
 
 ## Adding a restaurant
 
-Nearby → **Add restaurant** → search the place name → pick it (this fills in location, hours and rating) → write a short summary, tags, halal → type the menu. Press **Enter** in a price to jump to the next item.
+Nearby → **Add restaurant**, then:
+
+1. **Find it (optional).** Search OpenStreetMap by name. If it's listed, tapping it fills in the name, address and location. Small stalls often aren't listed; just type the details.
+2. **Location.** Tap **I'm here now** while you're at the shop, or paste coordinates (in Google Maps, long-press the spot and copy the numbers like `2.9628, 101.7592`), or a full Google Maps link, or tap the map.
+3. **Opening hours.** Choose *Set hours*, pick the opening and closing times, and untick the days it's closed. A closing time after midnight is fine. Choose *Not sure* if you don't know yet.
+4. Write a short summary, tags and halal, then type the menu. Press **Enter** in a price to jump to the next item.
 
 Tags matter: the app avoids the cuisine you had yesterday, and you can tell it to never suggest a tag (Me → Never suggest).
 
-A place only shows up as **Today's pick** once it has opening hours (from Google) and at least one main dish with a price.
+A place shows up as **Today's pick** once it has at least one main dish with a price. Places with unknown hours can still be picked, but rank a little lower and say "hours unknown".
 
 ## How the pick works
 
-`src/lib/pick.ts`. Places are filtered (open now, within your max distance, typical price ≤ budget, none of your disliked tags), then scored on closeness, Google rating, how often you go back, recent skips, a big penalty for anything visited in the last 3 days, a smaller one for yesterday's cuisine, and a little randomness. "Typical price" is the median price of main dishes (drinks and sides don't count).
+`src/lib/pick.ts`. Places are filtered (open now or hours unknown, within your max distance, typical price ≤ budget, none of your disliked tags), then scored on closeness, rating (if any), how often you go back, recent skips, a big penalty for anything visited in the last 3 days, a smaller one for yesterday's cuisine, and a little randomness. "Typical price" is the median price of main dishes (drinks and sides don't count).

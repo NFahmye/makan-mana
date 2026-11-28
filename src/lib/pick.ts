@@ -17,8 +17,8 @@ type Check = { reason: Exclude<EmptyReason, 'no_restaurants'>; passes: (c: Candi
 // Order matters: emptyReason breaks ties toward the earlier check. Missing prices are checked after
 // closed/too far, so at 1am a menu-less place counts as closed, which is what the user needs to hear.
 const CHECKS: Check[] = [
-  { reason: 'no_data', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== null },
-  { reason: 'closed', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) === true },
+  // Unknown hours (typed in by hand, not filled yet) still count: they rank lower and say so.
+  { reason: 'closed', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== false },
   { reason: 'too_far', passes: (c, ctx) => c.distanceKm <= ctx.profile.maxDistanceKm },
   { reason: 'no_data', passes: (c) => !Number.isNaN(c.typicalPriceRm) },
   { reason: 'over_budget', passes: (c, ctx) => c.typicalPriceRm <= ctx.profile.budgetRm },
@@ -70,13 +70,15 @@ function score(c: Candidate, ctx: PickContext, byId: Map<string, Restaurant>) {
   const skips = -0.5 * mine.filter((e) => e.type === 'skip' && age(e) < 14 * DAY).length
   const recent = lastVisit !== null && lastVisit < 3 * DAY ? -5 : 0
   const sameCuisine = lower(c.restaurant.cuisineTags).some((tag) => recentTags.has(tag)) ? -1.5 : 0
+  const unknownHours = c.restaurant.openingHours === null ? -0.5 : 0
   const noise = (ctx.rng ?? Math.random)()
 
   const reasons = [`${formatDistance(c.distanceKm)} away`, `under your RM${ctx.profile.budgetRm} budget`]
   if (lastVisit === null) reasons.push('new for you')
   else if (lastVisit >= 2 * DAY) reasons.push(`haven't been in ${Math.floor(lastVisit / DAY)} days`)
+  if (unknownHours) reasons.push('hours unknown')
 
-  return { value: closeness + rating + loyalty + skips + recent + sameCuisine + noise, reasons }
+  return { value: closeness + rating + loyalty + skips + recent + sameCuisine + unknownHours + noise, reasons }
 }
 
 /** Places that fit right now, best first. */

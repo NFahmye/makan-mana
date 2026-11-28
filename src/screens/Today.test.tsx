@@ -103,6 +103,14 @@ describe('Today', () => {
     expect(screen.getByRole('link', { name: 'Change budget' })).toHaveAttribute('href', '/me')
   })
 
+  it('suggests a place with unknown hours and says the hours are unknown', async () => {
+    mocks.restaurants = [restaurant({ id: 'u', name: 'Warung Tepi Jalan', openingHours: null, googleRating: null })]
+    renderIt()
+    expect(await screen.findByRole('heading', { name: 'Warung Tepi Jalan' })).toBeInTheDocument()
+    expect(screen.getByText('Hours unknown')).toBeInTheDocument()
+    expect(screen.queryByText('Open 24 hours')).toBeNull()
+  })
+
   it('explains when nothing is open', async () => {
     mocks.restaurants = [restaurant({ openingHours: MONDAY_ONLY })]
     renderIt()

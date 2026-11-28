@@ -31,7 +31,12 @@ describe('rankPicks filters', () => {
     const mondayOnly = [{ open: { day: 1, hour: 9, minute: 0 }, close: { day: 1, hour: 17, minute: 0 } }]
     expect(ids([r({ openingHours: mondayOnly })], ctx())).toEqual([])
   })
-  it('drops places with unknown hours', () => expect(ids([r({ openingHours: null })], ctx())).toEqual([]))
+  it('keeps places with unknown hours, ranked below known-open ones and flagged', () => {
+    const picks = rankPicks([r({ id: 'unknown', openingHours: null }), r({ id: 'known' })], ctx())
+    expect(picks.map((p) => p.restaurant.id)).toEqual(['known', 'unknown'])
+    expect(picks[1].reasons).toContain('hours unknown')
+    expect(picks[0].reasons).not.toContain('hours unknown')
+  })
   it('drops places beyond max distance', () => expect(ids([r({ km: 6 })], ctx())).toEqual([]))
   it('drops places over budget', () => expect(ids([r({ price: 16 })], ctx())).toEqual([]))
   it('drops places with no menu prices', () => expect(ids([r({ menu: [] })], ctx())).toEqual([]))
@@ -106,6 +111,6 @@ describe('emptyReason late at night', () => {
     expect(emptyReason([...noMenu, r({ price: 20 }), r({ price: 30 })], ctx())).toBe('over_budget')
   })
   it('still reports missing data when that is the only reason', () => {
-    expect(emptyReason([r({ menu: [] }), r({ openingHours: null })], ctx())).toBe('no_data')
+    expect(emptyReason([r({ menu: [] }), r({ openingHours: null, menu: [] })], ctx())).toBe('no_data')
   })
 })

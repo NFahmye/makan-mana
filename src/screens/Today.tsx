@@ -27,7 +27,7 @@ function Empty({ reason, profile }: { reason: EmptyReason; profile: Profile }) {
     closed: ['nothing nearby is open right now', 'See nearby', '/nearby'],
     too_far: [`nothing open within ${profile.maxDistanceKm} km`, 'Change distance', '/me'],
     disliked: ["everything open is something you said you don't want", 'Change dislikes', '/me'],
-    no_data: ["places nearby don't have hours or menu prices yet", 'Add menus', '/nearby'],
+    no_data: ["places nearby don't have menu prices yet", 'Add menus', '/nearby'],
   }
   const [text, action, to] = why[reason]
   return (
@@ -127,7 +127,9 @@ export default function Today() {
           {s.restaurant.summary && <p style={{ margin: 0 }}>{s.restaurant.summary}</p>}
           <div className="row muted">
             <span>~{formatRm(s.typicalPriceRm)} per person</span>
-            {isOpenNow(s.restaurant.openingHours, new Date()) === false ? (
+            {s.restaurant.openingHours === null ? (
+              <span>Hours unknown</span>
+            ) : isOpenNow(s.restaurant.openingHours, new Date()) === false ? (
               <span className="closed">Closed now</span>
             ) : (
               <span className="open">{until ? `Open until ${until}` : 'Open 24 hours'}</span>
