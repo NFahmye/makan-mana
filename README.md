@@ -20,7 +20,7 @@ npm test                     # unit and screen tests
 ### 1. Supabase (database and login)
 
 1. Create a free project at supabase.com.
-2. Open **SQL Editor**, paste `supabase/migrations/001_init.sql`, and run it.
+2. Open **SQL Editor**, paste `supabase/migrations/001_init.sql`, and run it. Then do the same with `supabase/migrations/002_grants.sql` (without it, saving fails with "permission denied").
 3. Under **Project Settings → API**, copy the **Project URL** and the **anon public** key into `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 4. Under **Authentication → Providers**, turn on **Google**. Supabase's guide shows how to create the Google OAuth client ID and secret.
 5. Under **Authentication → URL Configuration**, add `http://localhost:5173` and, later, your Vercel URL to **Redirect URLs**.
