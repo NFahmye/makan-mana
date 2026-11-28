@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { saveRestaurant } from '../data/catalog'
 import { searchPlaces, type PlaceDraft } from '../data/places'
 import { useCatalog } from '../hooks/useCatalog'
@@ -93,7 +93,10 @@ export default function EditRestaurant() {
   }
 
   const hasErrors = rows.some((r) => rowError(r) !== null)
-  const canSave = place !== null && name.trim() !== '' && !hasErrors && !saving
+  const duplicate = place?.googlePlaceId
+    ? restaurants.find((r) => r.googlePlaceId === place.googlePlaceId && r.id !== existing?.id)
+    : undefined
+  const canSave = place !== null && !duplicate && name.trim() !== '' && !hasErrors && !saving
 
   async function save() {
     if (!place) return
@@ -153,6 +156,12 @@ export default function EditRestaurant() {
             </li>
           ))}
         </ul>
+      )}
+      {duplicate && (
+        <div className="card stack">
+          <p style={{ margin: 0 }}>This place is already in the catalog.</p>
+          <Link className="button" to={`/r/${duplicate.id}/edit`}>Edit it instead</Link>
+        </div>
       )}
       {!place && <p className="muted">Pick the place from Google Maps first, so the app knows where it is and when it opens.</p>}
 

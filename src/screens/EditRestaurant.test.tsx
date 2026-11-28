@@ -92,4 +92,14 @@ describe('EditRestaurant', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(mocks.saveRestaurant).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }))
   })
+
+  it('points to the existing entry when the place is already in the catalog', async () => {
+    mocks.restaurants = [restaurant({ id: 'dup', name: 'Kedai Kopi Diplomatik', googlePlaceId: 'gp9' })]
+    const user = userEvent.setup()
+    renderAt('/add')
+    await pickPlace(user)
+    expect(screen.getByText('This place is already in the catalog.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit it instead' })).toHaveAttribute('href', '/r/dup/edit')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
 })
