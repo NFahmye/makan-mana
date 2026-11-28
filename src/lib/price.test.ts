@@ -13,7 +13,7 @@ describe('parsePrice', () => {
     ['  7 ', 7],
     ['rm12', 12],
   ])('reads %j as %d', (input, expected) => expect(parsePrice(input)).toBe(expected))
-  it.each(['', 'abc', '0', '-3', '8.5.1'])('rejects %j', (input) => expect(parsePrice(input)).toBeNull())
+  it.each(['', 'abc', '0', '-3', '8.5.1', '10000'])('rejects %j', (input) => expect(parsePrice(input)).toBeNull())
 })
 
 describe('typicalPrice', () => {

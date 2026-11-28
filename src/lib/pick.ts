@@ -14,11 +14,13 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 type Candidate = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number }
 type Check = { reason: Exclude<EmptyReason, 'no_restaurants'>; passes: (c: Candidate, ctx: PickContext) => boolean }
 
-// Order matters: emptyReason breaks ties toward the earlier check.
+// Order matters: emptyReason breaks ties toward the earlier check. Missing prices are checked after
+// closed/too far, so at 1am a menu-less place counts as closed, which is what the user needs to hear.
 const CHECKS: Check[] = [
-  { reason: 'no_data', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== null && !Number.isNaN(c.typicalPriceRm) },
+  { reason: 'no_data', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== null },
   { reason: 'closed', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) === true },
   { reason: 'too_far', passes: (c, ctx) => c.distanceKm <= ctx.profile.maxDistanceKm },
+  { reason: 'no_data', passes: (c) => !Number.isNaN(c.typicalPriceRm) },
   { reason: 'over_budget', passes: (c, ctx) => c.typicalPriceRm <= ctx.profile.budgetRm },
   {
     reason: 'disliked',
@@ -43,7 +45,7 @@ function filter(restaurants: Restaurant[], ctx: PickContext) {
   let left = restaurants.map((r) => toCandidate(r, ctx.here))
   for (const check of CHECKS) {
     const kept = left.filter((c) => check.passes(c, ctx))
-    removed.set(check.reason, left.length - kept.length)
+    removed.set(check.reason, (removed.get(check.reason) ?? 0) + left.length - kept.length)
     left = kept
   }
   return { left, removed }
@@ -92,7 +94,12 @@ export function rankPicks(restaurants: Restaurant[], ctx: PickContext): Suggesti
 export function emptyReason(restaurants: Restaurant[], ctx: PickContext): EmptyReason {
   if (restaurants.length === 0) return 'no_restaurants'
   const { removed } = filter(restaurants, ctx)
-  let best: EmptyReason = CHECKS[0].reason
-  for (const check of CHECKS) if ((removed.get(check.reason) ?? 0) > (removed.get(best) ?? 0)) best = check.reason
-  return best
+  // Missing data is only the answer when nothing else removed anything.
+  let best: EmptyReason | null = null
+  for (const check of CHECKS) {
+    if (check.reason === 'no_data') continue
+    const n = removed.get(check.reason) ?? 0
+    if (n > 0 && (best === null || n > (removed.get(best) ?? 0))) best = check.reason
+  }
+  return best ?? 'no_data'
 }

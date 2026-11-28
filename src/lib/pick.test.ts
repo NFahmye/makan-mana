@@ -93,3 +93,19 @@ describe('emptyReason', () => {
   it('reports over budget', () => expect(emptyReason([r({ price: 20 }), r({ price: 18 })], ctx())).toBe('over_budget'))
   it('reports too far', () => expect(emptyReason([r({ km: 8 }), r({ price: 20 }), r({ km: 7 })], ctx())).toBe('too_far'))
 })
+
+describe('emptyReason late at night', () => {
+  const mondayOnly = [{ open: { day: 1, hour: 9, minute: 0 }, close: { day: 1, hour: 17, minute: 0 } }]
+  it('says closed, not missing menus, when menu-less places are closed too', () => {
+    const noMenu = Array.from({ length: 6 }, () => r({ menu: [], openingHours: mondayOnly }))
+    const menued = Array.from({ length: 4 }, () => r({ openingHours: mondayOnly }))
+    expect(emptyReason([...noMenu, ...menued], ctx())).toBe('closed')
+  })
+  it('prefers a real reason over missing data', () => {
+    const noMenu = Array.from({ length: 6 }, () => r({ menu: [] }))
+    expect(emptyReason([...noMenu, r({ price: 20 }), r({ price: 30 })], ctx())).toBe('over_budget')
+  })
+  it('still reports missing data when that is the only reason', () => {
+    expect(emptyReason([r({ menu: [] }), r({ openingHours: null })], ctx())).toBe('no_data')
+  })
+})

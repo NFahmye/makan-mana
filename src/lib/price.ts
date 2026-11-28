@@ -7,7 +7,8 @@ export function parsePrice(input: string): number | null {
   const s = input.trim().replace(/^rm\s*/i, '').replace(',', '.')
   if (!/^\d+(\.\d{1,2})?$/.test(s)) return null
   const n = Number(s)
-  return n > 0 ? n : null
+  // The database column is numeric(6,2), so 9999.99 is the most it can hold.
+  return n > 0 && n < 10000 ? n : null
 }
 
 export const isMainDish = (item: MenuItem) => !NOT_MAIN.test(item.section)
