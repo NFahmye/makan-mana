@@ -12,6 +12,7 @@ export function distanceKm(a: LatLng, b: LatLng): number {
 }
 
 export function formatDistance(km: number): string {
-  if (km < 1) return `${Math.round(km * 1000)} m`
+  const m = Math.round(km * 1000)
+  if (m < 1000) return `${m} m`
   return `${km.toFixed(1)} km`
 }

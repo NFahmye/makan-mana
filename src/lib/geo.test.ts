@@ -17,5 +17,6 @@ describe('distanceKm', () => {
 
 describe('formatDistance', () => {
   it('uses metres under 1 km', () => expect(formatDistance(0.85)).toBe('850 m'))
+  it('rounds 999.6 m up to 1.0 km', () => expect(formatDistance(0.9996)).toBe('1.0 km'))
   it('uses one decimal km otherwise', () => expect(formatDistance(2.345)).toBe('2.3 km'))
 })
