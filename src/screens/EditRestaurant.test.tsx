@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { restaurant } from '../test/fixtures'
 import EditRestaurant from './EditRestaurant'
 
-const mocks = vi.hoisted(() => ({ searchOsm: vi.fn(), saveRestaurant: vi.fn(), reload: vi.fn(), restaurants: [] as any[] }))
+const mocks = vi.hoisted(() => ({ searchOsm: vi.fn(), readMapsLink: vi.fn(), saveRestaurant: vi.fn(), reload: vi.fn(), restaurants: [] as any[] }))
 vi.mock('../data/osm', () => ({ searchOsm: mocks.searchOsm }))
+vi.mock('../data/mapsLink', () => ({ readMapsLink: mocks.readMapsLink }))
 vi.mock('../data/catalog', () => ({ saveRestaurant: mocks.saveRestaurant }))
 vi.mock('../hooks/useCatalog', () => ({ useCatalog: () => ({ restaurants: mocks.restaurants, loading: false, error: null, reload: mocks.reload }) }))
 vi.mock('./LocationPicker', () => ({ default: () => <div data-testid="location-picker" /> }))
@@ -150,6 +151,66 @@ describe('EditRestaurant', () => {
     expect(mocks.saveRestaurant).toHaveBeenCalledWith(expect.objectContaining({
       id: 'r1', googleRating: 4.2, openingHours: [{ open: { day: 0, hour: 0, minute: 0 } }], lat: mocks.restaurants[0].lat,
     }))
+  })
+
+  it('fills the name and location from a Google Maps share link', async () => {
+    const user = userEvent.setup()
+    mocks.readMapsLink.mockResolvedValue({ name: 'Restoran Amir', location: { lat: 2.9628, lng: 101.7592 } })
+    renderAt('/add')
+    await user.type(screen.getByLabelText('Google Maps share link'), 'https://maps.app.goo.gl/AbC123')
+    await user.click(screen.getByRole('button', { name: 'Fill in' }))
+    expect(mocks.readMapsLink).toHaveBeenCalledWith('https://maps.app.goo.gl/AbC123')
+    expect(await screen.findByText('Location set')).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Restoran Amir')
+  })
+
+  it('says when a share link has a name but no pin', async () => {
+    const user = userEvent.setup()
+    mocks.readMapsLink.mockResolvedValue({ name: 'Warung Kak Na', location: null })
+    renderAt('/add')
+    await user.type(screen.getByLabelText('Google Maps share link'), 'https://maps.app.goo.gl/x')
+    await user.click(screen.getByRole('button', { name: 'Fill in' }))
+    expect(await screen.findByText(/Got the name, but this link has no pin/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Warung Kak Na')
+    expect(screen.getByText('No location yet')).toBeInTheDocument()
+  })
+
+  it('shows why a share link could not be read', async () => {
+    const user = userEvent.setup()
+    mocks.readMapsLink.mockRejectedValue(new Error("That link didn't lead to a place"))
+    renderAt('/add')
+    await user.type(screen.getByLabelText('Google Maps share link'), 'https://maps.app.goo.gl/x')
+    await user.click(screen.getByRole('button', { name: 'Fill in' }))
+    expect(await screen.findByText("That link didn't lead to a place")).toBeInTheDocument()
+  })
+
+  it('turns pasted menu text into menu rows you can check', async () => {
+    const user = userEvent.setup()
+    mocks.saveRestaurant.mockResolvedValue('new-id')
+    renderAt('/add')
+    await typeBasics(user)
+    await user.click(screen.getByLabelText('Menu text'))
+    await user.paste('NASI\nNasi Goreng 7.00\nMINUMAN\nTeh Ais RM2.80')
+    await user.click(screen.getByRole('button', { name: 'Add to menu' }))
+    expect(screen.getByText('Added 2 items. Check them below.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Item 1')).toHaveValue('Nasi Goreng')
+    expect(screen.getByLabelText('Section 1')).toHaveValue('NASI')
+    expect(screen.getByLabelText('Price 2')).toHaveValue('2.8')
+    expect(screen.getByLabelText('Section 2')).toHaveValue('MINUMAN')
+    expect(screen.getByLabelText('Menu text')).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(mocks.saveRestaurant.mock.calls[0][0].menu.map((m: any) => [m.section, m.name, m.priceRm]))
+      .toEqual([['NASI', 'Nasi Goreng', 7], ['MINUMAN', 'Teh Ais', 2.8]])
+  })
+
+  it('says when pasted text has no prices', async () => {
+    const user = userEvent.setup()
+    renderAt('/add')
+    await user.click(screen.getByLabelText('Menu text'))
+    await user.paste('Welcome to our restaurant')
+    await user.click(screen.getByRole('button', { name: 'Add to menu' }))
+    expect(screen.getByText(/Couldn't find any items with prices/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Item 1')).toHaveValue('')
   })
 
   it('points to the existing entry when a place with the same name is already there', async () => {

@@ -47,10 +47,15 @@ Open the Vercel URL, then:
 
 Nearby → **Add restaurant**, then:
 
-1. **Find it (optional).** Search OpenStreetMap by name. If it's listed, tapping it fills in the name, address and location. Small stalls often aren't listed; just type the details.
-2. **Location.** Tap **I'm here now** while you're at the shop, or paste coordinates (in Google Maps, long-press the spot and copy the numbers like `2.9628, 101.7592`), or a full Google Maps link, or tap the map.
+1. **Paste the Google Maps share link.** In Google Maps, open the place → **Share** → **Copy link**, paste it, tap **Fill in**. This fills in the name and location. (Share links only work on the live Vercel app, not on localhost.)
+   No link? **Search OpenStreetMap** by name instead, or type the details.
+2. **Location**, if the link didn't set it: tap **I'm here now** while at the shop, paste coordinates (long-press the spot in Google Maps and copy the numbers like `2.9628, 101.7592`), or tap the map.
 3. **Opening hours.** Choose *Set hours*, pick the opening and closing times, and untick the days it's closed. A closing time after midnight is fine. Choose *Not sure* if you don't know yet.
-4. Write a short summary, tags and halal, then type the menu. Press **Enter** in a price to jump to the next item.
+4. Write a short summary, tags and halal.
+5. **Menu.** Open **Paste menu text from a photo**. Open a menu photo (the Menu photos on the Google Maps listing, or one you took), copy its text, and paste:
+   - **iPhone:** press and hold the text in the photo → **Select All** → **Copy**.
+   - **Android:** tap **Lens** → **Text** → **Select all** → **Copy**.
+   Tap **Add to menu**. The app splits it into items, prices and sections. Check them, fix anything misread, then **Save**. You can also type items by hand: press **Enter** in a price to jump to the next item.
 
 Tags matter: the app avoids the cuisine you had yesterday, and you can tell it to never suggest a tag (Me → Never suggest).
 

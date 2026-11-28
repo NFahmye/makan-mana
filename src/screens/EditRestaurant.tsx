@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { saveRestaurant } from '../data/catalog'
+import { readMapsLink } from '../data/mapsLink'
 import { searchOsm, type PlaceDraft } from '../data/osm'
 import { useCatalog } from '../hooks/useCatalog'
 import { distanceKm, parseLatLng } from '../lib/geo'
 import { formToHours, hoursToForm, type HoursForm } from '../lib/hoursForm'
+import { parseMenuText } from '../lib/menuText'
 import { parsePrice } from '../lib/price'
 import type { Halal, LatLng, MenuItem, Restaurant } from '../lib/types'
 
@@ -32,6 +34,11 @@ export default function EditRestaurant() {
   const { restaurants, reload } = useCatalog()
   const existing = id ? restaurants.find((r) => r.id === id) : undefined
 
+  const [link, setLink] = useState('')
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkNote, setLinkNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [menuText, setMenuText] = useState('')
+  const [menuNote, setMenuNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<PlaceDraft[] | null>(null)
   const [searching, setSearching] = useState(false)
@@ -100,6 +107,41 @@ export default function EditRestaurant() {
     setAddress(d.address)
     placePin(d)
     setResults(null)
+  }
+
+  async function fillFromLink(e: FormEvent) {
+    e.preventDefault()
+    setLinkNote(null)
+    setLinkBusy(true)
+    try {
+      const got = await readMapsLink(link)
+      if (got.name) setName(got.name)
+      if (got.location) placePin(got.location)
+      setLinkNote(
+        got.location
+          ? { ok: true, text: got.name ? 'Filled in the name and location.' : 'Filled in the location.' }
+          : { ok: false, text: 'Got the name, but this link has no pin. Set the location below.' },
+      )
+    } catch (err) {
+      setLinkNote({ ok: false, text: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setLinkBusy(false)
+    }
+  }
+
+  function addPastedMenu() {
+    const parsed = parseMenuText(menuText)
+    if (parsed.length === 0) {
+      setMenuNote({ ok: false, text: "Couldn't find any items with prices. Check the copied text includes the prices." })
+      return
+    }
+    setRows((rs) => [
+      ...rs.filter((r) => !isBlank(r)),
+      ...parsed.map((p) => ({ key: nextKey++, section: p.section, name: p.name, price: String(p.priceRm) })),
+      emptyRow(parsed[parsed.length - 1].section),
+    ])
+    setMenuText('')
+    setMenuNote({ ok: true, text: `Added ${parsed.length} item${parsed.length === 1 ? '' : 's'}. Check them below.` })
   }
 
   function hereNow() {
@@ -180,6 +222,16 @@ export default function EditRestaurant() {
   return (
     <div className="stack">
       <h1>{existing ? 'Edit restaurant' : 'Add restaurant'}</h1>
+
+      <form className="row" onSubmit={fillFromLink}>
+        <label style={{ flex: 1 }}>
+          Google Maps share link
+          <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://maps.app.goo.gl/…" />
+        </label>
+        <button type="submit" disabled={!link.trim() || linkBusy}>{linkBusy ? 'Reading…' : 'Fill in'}</button>
+      </form>
+      <p className="muted" style={{ margin: 0 }}>In Google Maps, open the place → Share → Copy link, then paste it here.</p>
+      {linkNote && <p className={linkNote.ok ? 'open' : 'error'}>{linkNote.text}</p>}
 
       <form className="row" onSubmit={search}>
         <label style={{ flex: 1 }}>
@@ -274,6 +326,21 @@ export default function EditRestaurant() {
       )}
 
       <h2>Menu</h2>
+      <details className="card">
+        <summary>Paste menu text from a photo</summary>
+        <div className="stack" style={{ marginTop: '0.5rem' }}>
+          <p className="muted" style={{ margin: 0 }}>
+            Open a menu photo (on Google Maps or one you took). iPhone: press and hold the text, then Select All → Copy.
+            Android: tap Lens → Text → Select all → Copy. Paste it here.
+          </p>
+          <label>
+            Menu text
+            <textarea rows={5} value={menuText} onChange={(e) => { setMenuText(e.target.value); setMenuNote(null) }} placeholder={'Nasi Lemak Ayam RM8.50\nTeh Tarik 2.50'} />
+          </label>
+          <button type="button" disabled={!menuText.trim()} onClick={addPastedMenu}>Add to menu</button>
+        </div>
+      </details>
+      {menuNote && <p className={menuNote.ok ? 'open' : 'error'}>{menuNote.text}</p>}
       <p className="muted">Press Enter in a price to add the next item.</p>
       {rows.map((r, i) => {
         const err = rowError(r)
