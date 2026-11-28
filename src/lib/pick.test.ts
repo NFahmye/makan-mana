@@ -52,6 +52,35 @@ describe('rankPicks filters', () => {
   })
 })
 
+describe('rankPicks with filters switched off', () => {
+  const mondayOnly = [{ open: { day: 1, hour: 9, minute: 0 }, close: { day: 1, hour: 17, minute: 0 } }]
+  const ig = (ignore: PickContext['ignore']) => ({ ...ctx(), ignore })
+
+  it('can include closed places, after the open ones', () => {
+    const rs = [r({ id: 'shut', km: 0.5, openingHours: mondayOnly }), r({ id: 'open', km: 2 })]
+    expect(ids(rs, ig({ open: true }))).toEqual(['open', 'shut'])
+  })
+  it('can include places beyond max distance', () => {
+    expect(ids([r({ id: 'far', km: 8 })], ig({ distance: true }))).toEqual(['far'])
+  })
+  it('can include places over budget, quoting their usual price and saying so', () => {
+    const picks = rankPicks([r({ id: 'pricey', price: 30 }), r({ id: 'cheap', km: 3 })], ig({ budget: true }))
+    expect(picks.map((p) => p.restaurant.id)).toEqual(['cheap', 'pricey'])
+    expect(picks[1].typicalPriceRm).toBe(30)
+    expect(picks[1].reasons).toContain('over your RM15 budget')
+    expect(picks[1].reasons).not.toContain('under your RM15 budget')
+  })
+  it('can include places with no menu yet, with no price', () => {
+    const picks = rankPicks([r({ id: 'bare', menu: [] })], ig({ menu: true }))
+    expect(picks.map((p) => p.restaurant.id)).toEqual(['bare'])
+    expect(picks[0].typicalPriceRm).toBeNull()
+    expect(picks[0].reasons).toContain('no menu yet')
+  })
+  it('keeps the other filters when one is off', () => {
+    expect(ids([r({ menu: [], km: 9 })], ig({ menu: true }))).toEqual([])
+  })
+})
+
 describe('rankPicks scoring', () => {
   it('prefers nearer places', () => expect(ids([r({ id: 'far', km: 3 }), r({ id: 'near', km: 1 })], ctx())).toEqual(['near', 'far']))
   it('prefers higher ratings', () => {

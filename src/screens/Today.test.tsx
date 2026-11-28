@@ -19,6 +19,7 @@ const DAILY_11_TO_22 = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ open: { day, hour: 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.spyOn(Math, 'random').mockReturnValue(0)
@@ -109,6 +110,34 @@ describe('Today', () => {
     expect(await screen.findByRole('heading', { name: 'Warung Tepi Jalan' })).toBeInTheDocument()
     expect(screen.getByText('Hours unknown')).toBeInTheDocument()
     expect(screen.queryByText('Open 24 hours')).toBeNull()
+  })
+
+  it('shows over-budget places after the budget filter is switched off, and says so', async () => {
+    mocks.restaurants = [restaurant({ id: 's', name: 'Steak Corner', price: 20 })]
+    renderIt()
+    expect(await screen.findByText(/Nothing fits right now/)).toBeInTheDocument()
+    await user().click(screen.getByRole('button', { name: 'Ignore budget' }))
+    expect(await screen.findByRole('heading', { name: 'Steak Corner' })).toBeInTheDocument()
+    expect(screen.getByText('~RM20 per person')).toBeInTheDocument()
+    expect(screen.getByText(/over your RM15 budget/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ignore budget' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows places with no menu when that filter is off, without a price', async () => {
+    mocks.restaurants = [restaurant({ id: 'n', name: 'Warung Baru', menu: [] })]
+    renderIt()
+    await user().click(await screen.findByRole('button', { name: 'Ignore menu' }))
+    expect(await screen.findByRole('heading', { name: 'Warung Baru' })).toBeInTheDocument()
+    expect(screen.getByText('No menu yet')).toBeInTheDocument()
+  })
+
+  it('remembers which filters are off', async () => {
+    const first = render(<MemoryRouter><Today /></MemoryRouter>)
+    await user().click(await screen.findByRole('button', { name: 'Ignore open now' }))
+    first.unmount()
+    renderIt()
+    expect(await screen.findByRole('button', { name: 'Ignore open now' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Ignore distance' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('explains when nothing is open', async () => {

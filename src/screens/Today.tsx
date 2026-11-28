@@ -7,11 +7,21 @@ import { useLocation } from '../hooks/useLocation'
 import { formatDistance } from '../lib/geo'
 import { closesAt, isOpenNow } from '../lib/hours'
 import { directionsUrl } from '../lib/links'
-import { emptyReason, rankPicks, type EmptyReason, type Suggestion } from '../lib/pick'
+import { emptyReason, rankPicks, type EmptyReason, type IgnoredFilters, type Suggestion } from '../lib/pick'
 import { formatRm } from '../lib/price'
 import type { PickEvent, Profile } from '../lib/types'
 
 const STALE_MS = 5 * 60_000
+const IGNORE_KEY = 'makan-mana.ignore'
+const FILTERS: [keyof IgnoredFilters, string][] = [['budget', 'Budget'], ['open', 'Open now'], ['distance', 'Distance'], ['menu', 'Menu']]
+
+function loadIgnore(): IgnoredFilters {
+  try {
+    return JSON.parse(localStorage.getItem(IGNORE_KEY) ?? '{}') as IgnoredFilters
+  } catch {
+    return {}
+  }
+}
 
 function Empty({ reason, profile }: { reason: EmptyReason; profile: Profile }) {
   if (reason === 'no_restaurants') {
@@ -48,6 +58,7 @@ export default function Today() {
   const [reason, setReason] = useState<EmptyReason | null>(null)
   const [index, setIndex] = useState(0)
   const [going, setGoing] = useState(false)
+  const [ignore, setIgnore] = useState<IgnoredFilters>(loadIgnore)
   const rankedAt = useRef(0)
 
   useEffect(() => {
@@ -59,14 +70,14 @@ export default function Today() {
   // Rank once everything is ready, then keep the list fixed so Next walks it.
   const rank = useCallback(() => {
     if (!here || !profile || !events) return
-    const ctx = { here, now: new Date(), profile, events }
+    const ctx = { here, now: new Date(), profile, events, ignore }
     const ranked = rankPicks(restaurants, ctx)
     setPicks(ranked)
     setReason(ranked.length ? null : emptyReason(restaurants, ctx))
     setIndex(0)
     setGoing(false)
     rankedAt.current = Date.now()
-  }, [here, profile, events, restaurants])
+  }, [here, profile, events, restaurants, ignore])
 
   useEffect(() => {
     if (picks === null && !loading) rank()
@@ -79,7 +90,7 @@ export default function Today() {
   refresh.current = () => {
     if (picks === null) return
     const stale = Date.now() - rankedAt.current > STALE_MS
-    const shut = current !== undefined && isOpenNow(current.restaurant.openingHours, new Date()) === false
+    const shut = !ignore.open && current !== undefined && isOpenNow(current.restaurant.openingHours, new Date()) === false
     if (stale || shut) rank()
   }
   useEffect(() => {
@@ -88,6 +99,13 @@ export default function Today() {
     const timer = setInterval(() => refresh.current(), 60_000)
     return () => { document.removeEventListener('visibilitychange', onVisible); clearInterval(timer) }
   }, [])
+
+  function toggle(key: keyof IgnoredFilters) {
+    const nextIgnore = { ...ignore, [key]: !ignore[key] }
+    setIgnore(nextIgnore)
+    try { localStorage.setItem(IGNORE_KEY, JSON.stringify(nextIgnore)) } catch { /* private mode: not remembered */ }
+    setPicks(null) // re-rank with the new filters
+  }
 
   const remember = (e: PickEvent) => setEvents((es) => [e, ...(es ?? [])])
 
@@ -126,7 +144,7 @@ export default function Today() {
           <h2 style={{ margin: 0, fontSize: '1.5rem' }}>{s.restaurant.name}</h2>
           {s.restaurant.summary && <p style={{ margin: 0 }}>{s.restaurant.summary}</p>}
           <div className="row muted">
-            <span>~{formatRm(s.typicalPriceRm)} per person</span>
+            <span>{s.typicalPriceRm === null ? 'No menu yet' : `~${formatRm(s.typicalPriceRm)} per person`}</span>
             {s.restaurant.openingHours === null ? (
               <span>Hours unknown</span>
             ) : isOpenNow(s.restaurant.openingHours, new Date()) === false ? (
@@ -156,6 +174,14 @@ export default function Today() {
   return (
     <div className="stack">
       <h1>Today's pick</h1>
+      <div className="row" style={{ alignItems: 'center' }}>
+        <span className="muted" style={{ fontSize: '0.85rem' }}>Ignore:</span>
+        {FILTERS.map(([key, label]) => (
+          <button key={key} className="chip" aria-pressed={!!ignore[key]} aria-label={`Ignore ${label.toLowerCase()}`} onClick={() => toggle(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
       {body}
     </div>
   )

@@ -3,8 +3,11 @@ import { isOpenNow } from './hours'
 import { typicalPrice } from './price'
 import type { LatLng, PickEvent, Profile, Restaurant } from './types'
 
-export type Suggestion = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number; score: number; reasons: string[] }
-export type PickContext = { here: LatLng; now: Date; profile: Profile; events: PickEvent[]; rng?: () => number }
+/** typicalPriceRm: typical price of the mains within budget, or of all mains when the budget filter is off; null with no menu. */
+export type Suggestion = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number | null; score: number; reasons: string[] }
+/** Filters the person switched off on the Today screen. */
+export type IgnoredFilters = Partial<Record<'budget' | 'open' | 'distance' | 'menu', boolean>>
+export type PickContext = { here: LatLng; now: Date; profile: Profile; events: PickEvent[]; rng?: () => number; ignore?: IgnoredFilters }
 export type EmptyReason = 'closed' | 'too_far' | 'over_budget' | 'disliked' | 'no_data' | 'no_restaurants'
 
 const DAY = 86_400_000
@@ -12,18 +15,19 @@ const lower = (tags: string[]) => tags.map((t) => t.trim().toLowerCase())
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 
 // typicalPriceRm: typical price of the mains within budget (NaN if none); hasMains: any priced main at all.
-type Candidate = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number; hasMains: boolean }
-type Check = { reason: Exclude<EmptyReason, 'no_restaurants'>; passes: (c: Candidate, ctx: PickContext) => boolean }
+type Candidate = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number; allMainsRm: number | null; hasMains: boolean }
+type Check = { reason: Exclude<EmptyReason, 'no_restaurants'>; skip?: keyof IgnoredFilters; passes: (c: Candidate, ctx: PickContext) => boolean }
 
 // Order matters: emptyReason breaks ties toward the earlier check. Missing prices are checked after
 // closed/too far, so at 1am a menu-less place counts as closed, which is what the user needs to hear.
 const CHECKS: Check[] = [
   // Unknown hours (typed in by hand, not filled yet) still count: they rank lower and say so.
-  { reason: 'closed', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== false },
-  { reason: 'too_far', passes: (c, ctx) => c.distanceKm <= ctx.profile.maxDistanceKm },
-  { reason: 'no_data', passes: (c) => c.hasMains },
+  { reason: 'closed', skip: 'open', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== false },
+  { reason: 'too_far', skip: 'distance', passes: (c, ctx) => c.distanceKm <= ctx.profile.maxDistanceKm },
+  { reason: 'no_data', skip: 'menu', passes: (c) => c.hasMains },
   // A place fits when at least one main dish is within budget, so a chain with RM9 rice meals and RM60 buckets still counts.
-  { reason: 'over_budget', passes: (c) => !Number.isNaN(c.typicalPriceRm) },
+  // With no menu there is nothing to judge, so the menu filter decides about those places.
+  { reason: 'over_budget', skip: 'budget', passes: (c) => !Number.isNaN(c.typicalPriceRm) || !c.hasMains },
   {
     reason: 'disliked',
     passes: (c, ctx) => {
@@ -38,6 +42,7 @@ function toCandidate(restaurant: Restaurant, here: LatLng, budgetRm: number): Ca
     restaurant,
     distanceKm: distanceKm(here, restaurant),
     typicalPriceRm: typicalPrice(restaurant.menu, budgetRm) ?? Number.NaN,
+    allMainsRm: typicalPrice(restaurant.menu),
     hasMains: typicalPrice(restaurant.menu) !== null,
   }
 }
@@ -47,7 +52,7 @@ function filter(restaurants: Restaurant[], ctx: PickContext) {
   const removed = new Map<EmptyReason, number>()
   let left = restaurants.map((r) => toCandidate(r, ctx.here, ctx.profile.budgetRm))
   for (const check of CHECKS) {
-    const kept = left.filter((c) => check.passes(c, ctx))
+    const kept = check.skip && ctx.ignore?.[check.skip] ? left : left.filter((c) => check.passes(c, ctx))
     removed.set(check.reason, (removed.get(check.reason) ?? 0) + left.length - kept.length)
     left = kept
   }
@@ -74,14 +79,20 @@ function score(c: Candidate, ctx: PickContext, byId: Map<string, Restaurant>) {
   const recent = lastVisit !== null && lastVisit < 3 * DAY ? -5 : 0
   const sameCuisine = lower(c.restaurant.cuisineTags).some((tag) => recentTags.has(tag)) ? -1.5 : 0
   const unknownHours = c.restaurant.openingHours === null ? -0.5 : 0
+  // Places that are only here because a filter is switched off come after the ones that pass every filter.
+  const affordable = !Number.isNaN(c.typicalPriceRm)
+  const closed = isOpenNow(c.restaurant.openingHours, ctx.now) === false ? -4 : 0
+  const outside = (c.hasMains && !affordable ? -2 : 0) + (!c.hasMains ? -2 : 0)
   const noise = (ctx.rng ?? Math.random)()
 
-  const reasons = [`${formatDistance(c.distanceKm)} away`, `under your RM${ctx.profile.budgetRm} budget`]
+  const reasons = [`${formatDistance(c.distanceKm)} away`]
+  if (!c.hasMains) reasons.push('no menu yet')
+  else reasons.push(affordable ? `under your RM${ctx.profile.budgetRm} budget` : `over your RM${ctx.profile.budgetRm} budget`)
   if (lastVisit === null) reasons.push('new for you')
   else if (lastVisit >= 2 * DAY) reasons.push(`haven't been in ${Math.floor(lastVisit / DAY)} days`)
   if (unknownHours) reasons.push('hours unknown')
 
-  return { value: closeness + rating + loyalty + skips + recent + sameCuisine + unknownHours + noise, reasons }
+  return { value: closeness + rating + loyalty + skips + recent + sameCuisine + unknownHours + closed + outside + noise, reasons }
 }
 
 /** Places that fit right now, best first. */
@@ -90,7 +101,8 @@ export function rankPicks(restaurants: Restaurant[], ctx: PickContext): Suggesti
   return filter(restaurants, ctx)
     .left.map((c) => {
       const s = score(c, ctx, byId)
-      return { ...c, score: s.value, reasons: s.reasons }
+      const typicalPriceRm = Number.isNaN(c.typicalPriceRm) ? c.allMainsRm : c.typicalPriceRm
+      return { restaurant: c.restaurant, distanceKm: c.distanceKm, typicalPriceRm, score: s.value, reasons: s.reasons }
     })
     .sort((a, b) => b.score - a.score)
 }
