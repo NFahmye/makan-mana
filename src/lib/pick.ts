@@ -11,7 +11,8 @@ const DAY = 86_400_000
 const lower = (tags: string[]) => tags.map((t) => t.trim().toLowerCase())
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 
-type Candidate = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number }
+// typicalPriceRm: typical price of the mains within budget (NaN if none); hasMains: any priced main at all.
+type Candidate = { restaurant: Restaurant; distanceKm: number; typicalPriceRm: number; hasMains: boolean }
 type Check = { reason: Exclude<EmptyReason, 'no_restaurants'>; passes: (c: Candidate, ctx: PickContext) => boolean }
 
 // Order matters: emptyReason breaks ties toward the earlier check. Missing prices are checked after
@@ -20,8 +21,9 @@ const CHECKS: Check[] = [
   // Unknown hours (typed in by hand, not filled yet) still count: they rank lower and say so.
   { reason: 'closed', passes: (c, ctx) => isOpenNow(c.restaurant.openingHours, ctx.now) !== false },
   { reason: 'too_far', passes: (c, ctx) => c.distanceKm <= ctx.profile.maxDistanceKm },
-  { reason: 'no_data', passes: (c) => !Number.isNaN(c.typicalPriceRm) },
-  { reason: 'over_budget', passes: (c, ctx) => c.typicalPriceRm <= ctx.profile.budgetRm },
+  { reason: 'no_data', passes: (c) => c.hasMains },
+  // A place fits when at least one main dish is within budget, so a chain with RM9 rice meals and RM60 buckets still counts.
+  { reason: 'over_budget', passes: (c) => !Number.isNaN(c.typicalPriceRm) },
   {
     reason: 'disliked',
     passes: (c, ctx) => {
@@ -31,18 +33,19 @@ const CHECKS: Check[] = [
   },
 ]
 
-function toCandidate(restaurant: Restaurant, here: LatLng): Candidate {
+function toCandidate(restaurant: Restaurant, here: LatLng, budgetRm: number): Candidate {
   return {
     restaurant,
     distanceKm: distanceKm(here, restaurant),
-    typicalPriceRm: typicalPrice(restaurant.menu) ?? Number.NaN,
+    typicalPriceRm: typicalPrice(restaurant.menu, budgetRm) ?? Number.NaN,
+    hasMains: typicalPrice(restaurant.menu) !== null,
   }
 }
 
 /** Runs the filters in order and counts how many places each one removed. */
 function filter(restaurants: Restaurant[], ctx: PickContext) {
   const removed = new Map<EmptyReason, number>()
-  let left = restaurants.map((r) => toCandidate(r, ctx.here))
+  let left = restaurants.map((r) => toCandidate(r, ctx.here, ctx.profile.budgetRm))
   for (const check of CHECKS) {
     const kept = left.filter((c) => check.passes(c, ctx))
     removed.set(check.reason, (removed.get(check.reason) ?? 0) + left.length - kept.length)

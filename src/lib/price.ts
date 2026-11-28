@@ -1,6 +1,7 @@
 import type { MenuItem } from './types'
 
-const NOT_MAIN = /drink|minuman|air|beverage|side|tambah|add.?on|dessert|pencuci/i
+// Not a one-person meal: drinks, sides, desserts, and food to share (buckets, platters).
+const NOT_MAIN = /drink|minuman|air|beverage|side|tambah|add.?on|dessert|pencuci|sharing|party|platter|bucket/i
 
 /** Reads what someone typed as a price ("RM 8.50", "8,50"). Returns null unless it is a positive number. */
 export function parsePrice(input: string): number | null {
@@ -13,9 +14,12 @@ export function parsePrice(input: string): number | null {
 
 export const isMainDish = (item: MenuItem) => !NOT_MAIN.test(item.section)
 
-/** Median price of main dishes, or null when there are none. */
-export function typicalPrice(menu: MenuItem[]): number | null {
-  const prices = menu.filter(isMainDish).map((i) => i.priceRm).sort((a, b) => a - b)
+/** Median price of main dishes (only those within `budgetRm`, if given), or null when there are none. */
+export function typicalPrice(menu: MenuItem[], budgetRm?: number): number | null {
+  const prices = menu
+    .filter((i) => isMainDish(i) && (budgetRm === undefined || i.priceRm <= budgetRm))
+    .map((i) => i.priceRm)
+    .sort((a, b) => a - b)
   if (prices.length === 0) return null
   const mid = Math.floor(prices.length / 2)
   const m = prices.length % 2 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2

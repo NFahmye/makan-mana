@@ -28,6 +28,15 @@ describe('typicalPrice', () => {
     expect(typicalPrice([item('Drinks', 2), item('Air', 3)])).toBeNull()
   })
   it('is null for an empty menu', () => expect(typicalPrice([])).toBeNull())
+  it('leaves out sharing buckets and party platters', () => {
+    expect(typicalPrice([item('Rice Meals', 10), item('Sharing', 80), item('Party Platter', 200), item('Family Bucket', 60)])).toBe(10)
+  })
+  it('with a budget, is the median of the mains you can afford', () => {
+    expect(typicalPrice([item('Nasi', 8), item('Nasi', 10), item('Nasi', 30), item('Nasi', 40)], 15)).toBe(9)
+  })
+  it('with a budget, is null when no main fits', () => {
+    expect(typicalPrice([item('Nasi', 16), item('Drinks', 3)], 15)).toBeNull()
+  })
 })
 
 describe('priceRange', () => {

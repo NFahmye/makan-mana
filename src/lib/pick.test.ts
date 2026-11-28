@@ -39,6 +39,12 @@ describe('rankPicks filters', () => {
   })
   it('drops places beyond max distance', () => expect(ids([r({ km: 6 })], ctx())).toEqual([]))
   it('drops places over budget', () => expect(ids([r({ price: 16 })], ctx())).toEqual([]))
+  it('keeps a place with some mains in budget and quotes their typical price', () => {
+    const m = (name: string, priceRm: number, section = 'Meals') => ({ id: name, restaurantId: 'chain', section, name, priceRm, tags: [] })
+    const picks = rankPicks([r({ id: 'chain', menu: [m('Nasi Padu', 8.49), m('Box', 12), m('Zinger Box', 25), m('Bucket', 60, 'Sharing')] })], ctx())
+    expect(picks.map((p) => p.restaurant.id)).toEqual(['chain'])
+    expect(picks[0].typicalPriceRm).toBe(10.25)
+  })
   it('drops places with no menu prices', () => expect(ids([r({ menu: [] })], ctx())).toEqual([]))
   it('drops disliked cuisines, ignoring case', () => {
     const profile = { ...DEFAULT_PROFILE, dislikedTags: ['spicy'] }
