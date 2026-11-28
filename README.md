@@ -43,6 +43,14 @@ Open the Vercel URL, then:
 - **Android (Chrome):** menu → *Add to Home screen* / *Install app*.
 - **iPhone (Safari):** Share → *Add to Home Screen*.
 
+## Starter catalog (optional)
+
+`supabase/seed/starter_places.sql` adds about 85 places around Bangi Sentral and Jalan Diplomatik from OpenStreetMap: name, location, address, and cuisine, halal and hours where OpenStreetMap has them. Paste it into the Supabase **SQL Editor** and run it once. It skips anything already in your catalog. The same list is in `data/starter-places.csv` to read.
+
+Menus are not included. Add them in the app (Edit → *Paste menu text from a photo*). A place shows up as Today's pick once it has a priced main dish.
+
+For more areas, add them to `AREAS` in `scripts/osm-starter.mjs` and run `node scripts/osm-starter.mjs`. Data © OpenStreetMap contributors (ODbL).
+
 ## Adding a restaurant
 
 Nearby → **Add restaurant**, then:
